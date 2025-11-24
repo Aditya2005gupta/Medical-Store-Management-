@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Billing & Invoice - Medical Store</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+    <!-- Sidebar Navigation -->
+    <nav class="sidebar">
+        <div class="sidebar-header">
+            <h2>🏥 Medical Store</h2>
+        </div>
+        <ul class="nav-menu">
+            <li><a href="index.html">🏠 Home</a></li>
+            <li><a href="inventory.html">📦 Inventory</a></li>
+            <li><a href="sales-sheet.html">📊 Daily Sales</a></li>
+            <li><a href="billing.html" class="active">🧾 Billing</a></li>
+            <li><a href="dashboard-daily.html">📈 Daily Dashboard</a></li>
+            <li><a href="dashboard-monthly.html">📅 Monthly Dashboard</a></li>
+        </ul>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <div class="container">
+            <header class="page-header">
+                <h1>Billing & Invoice Generator</h1>
+                <p>Generate invoices and bills for your customers</p>
+            </header>
+
+            <!-- Customer Information -->
+            <div class="card">
+                <h2>Customer Information</h2>
+                <form id="customer-form" class="form-grid">
+                    <div class="form-group">
+                        <label for="customer-name">Customer Name *</label>
+                        <input type="text" id="customer-name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="store-name">Store Name</label>
+                        <input type="text" id="store-name" value="Medical Store" required>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Add Items to Bill -->
+            <div class="card">
+                <h2>Add Items to Bill</h2>
+                <form id="bill-item-form" class="form-grid">
+                    <div class="form-group">
+                        <label for="bill-medicine">Medicine Name *</label>
+                        <select id="bill-medicine" required>
+                            <option value="">Select Medicine</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="bill-quantity">Quantity *</label>
+                        <input type="number" id="bill-quantity" min="1" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="bill-price">Price per Unit (₹)</label>
+                        <input type="number" id="bill-price" step="0.01" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="bill-item-total">Item Total (₹)</label>
+                        <input type="number" id="bill-item-total" step="0.01" readonly>
+                    </div>
+                    <div class="form-group full-width">
+                        <button type="submit" class="btn-primary">Add to Bill</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Bill Items Table -->
+            <div class="card">
+                <h2>Bill Items</h2>
+                <div class="table-container">
+                    <table id="bill-items-table">
+                        <thead>
+                            <tr>
+                                <th>Medicine Name</th>
+                                <th>Quantity</th>
+                                <th>Price per Unit</th>
+                                <th>Total</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bill-items-tbody">
+                            <!-- Bill items will be inserted here -->
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="3" class="text-right"><strong>Grand Total:</strong></td>
+                                <td><strong id="grand-total">₹0.00</strong></td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <p id="no-bill-items" class="empty-message" style="display:none;">No items in bill. Add items above.</p>
+                </div>
+            </div>
+
+            <!-- Generate Invoice Button -->
+            <div class="card">
+                <button id="generate-invoice-btn" class="btn-primary btn-large" disabled onclick="generateInvoice()">
+                    🧾 Generate Invoice (PDF)
+                </button>
+                <button id="clear-bill-btn" class="btn-secondary" onclick="clearBill()">Clear Bill</button>
+            </div>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        let billItems = [];
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadMedicinesDropdown();
+            setupEventListeners();
+        });
+
+        function setupEventListeners() {
+            // Bill item form submission
+            document.getElementById('bill-item-form').addEventListener('submit', handleAddItem);
+            
+            // Medicine selection - auto-fill price
+            document.getElementById('bill-medicine').addEventListener('change', updateBillPrice);
+            
+            // Quantity change - calculate item total
+            document.getElementById('bill-quantity').addEventListener('input', calculateBillItemTotal);
+        }
+
+        function loadMedicinesDropdown() {
+            const medicines = JSON.parse(localStorage.getItem('medicines') || '[]');
+            const select = document.getElementById('bill-medicine');
+            
+            select.innerHTML = '<option value="">Select Medicine</option>';
+            
+            medicines.forEach(medicine => {
+                if (parseInt(medicine.quantity) > 0) {
+                    const option = document.createElement('option');
+                    option.value = medicine.id;
+                    option.textContent = `${medicine.name} (Stock: ${medicine.quantity})`;
+                    option.dataset.price = medicine.sellingPrice;
+                    option.dataset.name = medicine.name;
+                    select.appendChild(option);
+                }
+            });
+        }
+
+        function updateBillPrice() {
+            const select = document.getElementById('bill-medicine');
+            const selectedOption = select.options[select.selectedIndex];
+            
+            if (selectedOption.value) {
+                const price = parseFloat(selectedOption.dataset.price);
+                document.getElementById('bill-price').value = price.toFixed(2);
+                calculateBillItemTotal();
+            } else {
+                document.getElementById('bill-price').value = '';
+                document.getElementById('bill-item-total').value = '';
+            }
+        }
+
+        function calculateBillItemTotal() {
+            const quantity = parseInt(document.getElementById('bill-quantity').value) || 0;
+            const price = parseFloat(document.getElementById('bill-price').value) || 0;
+            const total = quantity * price;
+            document.getElementById('bill-item-total').value = total.toFixed(2);
+        }
+
+        function handleAddItem(e) {
+            e.preventDefault();
+            
+            const medicineId = document.getElementById('bill-medicine').value;
+            const quantity = parseInt(document.getElementById('bill-quantity').value);
+            const price = parseFloat(document.getElementById('bill-price').value);
+            const total = parseFloat(document.getElementById('bill-item-total').value);
+
+            if (!medicineId || quantity <= 0) {
+                alert('Please select a medicine and enter valid quantity!');
+                return;
+            }
+
+            // Get medicine details
+            const select = document.getElementById('bill-medicine');
+            const selectedOption = select.options[select.selectedIndex];
+            const medicineName = selectedOption.dataset.name;
+
+            // Check if medicine already in bill
+            const existingItem = billItems.find(item => item.medicineId === medicineId);
+            if (existingItem) {
+                existingItem.quantity += quantity;
+                existingItem.total = existingItem.quantity * existingItem.price;
+            } else {
+                billItems.push({
+                    id: Date.now().toString(),
+                    medicineId: medicineId,
+                    medicineName: medicineName,
+                    quantity: quantity,
+                    price: price,
+                    total: total
+                });
+            }
+
+            // Check stock availability
+            const medicines = JSON.parse(localStorage.getItem('medicines') || '[]');
+            const medicine = medicines.find(m => m.id === medicineId);
+            const totalQuantityInBill = billItems
+                .filter(item => item.medicineId === medicineId)
+                .reduce((sum, item) => sum + item.quantity, 0);
+
+            if (totalQuantityInBill > parseInt(medicine.quantity)) {
+                alert(`Insufficient stock! Available: ${medicine.quantity}`);
+                // Remove the item we just added
+                if (existingItem) {
+                    existingItem.quantity -= quantity;
+                    existingItem.total = existingItem.quantity * existingItem.price;
+                    if (existingItem.quantity <= 0) {
+                        billItems = billItems.filter(item => item.id !== existingItem.id);
+                    }
+                } else {
+                    billItems = billItems.filter(item => item.id !== billItems[billItems.length - 1].id);
+                }
+            }
+
+            updateBillTable();
+            document.getElementById('bill-item-form').reset();
+            document.getElementById('bill-medicine').value = '';
+        }
+
+        function updateBillTable() {
+            const tbody = document.getElementById('bill-items-tbody');
+            const noItems = document.getElementById('no-bill-items');
+            const generateBtn = document.getElementById('generate-invoice-btn');
+
+            if (billItems.length === 0) {
+                tbody.innerHTML = '';
+                noItems.style.display = 'block';
+                generateBtn.disabled = true;
+                updateGrandTotal();
+                return;
+            }
+
+            noItems.style.display = 'none';
+            generateBtn.disabled = false;
+
+            tbody.innerHTML = billItems.map(item => `
+                <tr>
+                    <td>${escapeHtml(item.medicineName)}</td>
+                    <td>${item.quantity}</td>
+                    <td>₹${item.price.toFixed(2)}</td>
+                    <td>₹${item.total.toFixed(2)}</td>
+                    <td>
+                        <button class="btn-small btn-delete" onclick="removeBillItem('${item.id}')">Remove</button>
+                    </td>
+                </tr>
+            `).join('');
+
+            updateGrandTotal();
+        }
+
+        function removeBillItem(id) {
+            billItems = billItems.filter(item => item.id !== id);
+            updateBillTable();
+        }
+
+        function updateGrandTotal() {
+            const grandTotal = billItems.reduce((sum, item) => sum + item.total, 0);
+            document.getElementById('grand-total').textContent = '₹' + grandTotal.toFixed(2);
+        }
+
+        function clearBill() {
+            if (billItems.length > 0 && !confirm('Are you sure you want to clear the bill?')) {
+                return;
+            }
+            billItems = [];
+            updateBillTable();
+            document.getElementById('customer-form').reset();
+            document.getElementById('store-name').value = 'Medical Store';
+        }
+
+        function generateInvoice() {
+            const customerName = document.getElementById('customer-name').value.trim();
+            const storeName = document.getElementById('store-name').value.trim();
+
+            if (!customerName) {
+                alert('Please enter customer name!');
+                return;
+            }
+
+            if (billItems.length === 0) {
+                alert('Please add items to the bill!');
+                return;
+            }
+
+            // Generate PDF using jsPDF
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            // Store information
+            doc.setFontSize(20);
+            doc.text(storeName, 105, 20, { align: 'center' });
+            
+            doc.setFontSize(12);
+            doc.text('Invoice', 105, 30, { align: 'center' });
+
+            // Customer and date info
+            const now = new Date();
+            doc.setFontSize(10);
+            doc.text(`Customer: ${customerName}`, 20, 45);
+            doc.text(`Date: ${now.toLocaleDateString('en-GB')}`, 20, 52);
+            doc.text(`Time: ${now.toLocaleTimeString()}`, 20, 59);
+
+            // Table header
+            let yPos = 75;
+            doc.setFontSize(10);
+            doc.setFont(undefined, 'bold');
+            doc.text('Medicine Name', 20, yPos);
+            doc.text('Qty', 100, yPos);
+            doc.text('Price', 120, yPos);
+            doc.text('Total', 160, yPos);
+
+            // Table rows
+            doc.setFont(undefined, 'normal');
+            yPos += 10;
+            billItems.forEach(item => {
+                if (yPos > 250) {
+                    doc.addPage();
+                    yPos = 20;
+                }
+                doc.text(item.medicineName.substring(0, 30), 20, yPos);
+                doc.text(item.quantity.toString(), 100, yPos);
+                doc.text('₹' + item.price.toFixed(2), 120, yPos);
+                doc.text('₹' + item.total.toFixed(2), 160, yPos);
+                yPos += 8;
+            });
+
+            // Grand total
+            const grandTotal = billItems.reduce((sum, item) => sum + item.total, 0);
+            yPos += 5;
+            doc.setFont(undefined, 'bold');
+            doc.text('Grand Total: ₹' + grandTotal.toFixed(2), 120, yPos);
+
+            // Thank you message
+            yPos += 15;
+            doc.setFont(undefined, 'italic');
+            doc.setFontSize(12);
+            doc.text('Thank you for your purchase!', 105, yPos, { align: 'center' });
+
+            // Save PDF
+            doc.save(`Invoice_${customerName}_${now.toISOString().split('T')[0]}.pdf`);
+
+            // Save to daily sales and update inventory
+            saveBillToSales(customerName, grandTotal);
+            
+            // Clear bill
+            clearBill();
+            
+            showNotification('Invoice generated successfully!');
+        }
+
+        function saveBillToSales(customerName, grandTotal) {
+            const today = new Date().toISOString().split('T')[0];
+            const sales = JSON.parse(localStorage.getItem('dailySales') || '[]');
+            const medicines = JSON.parse(localStorage.getItem('medicines') || '[]');
+
+            // Add each item as a separate sale entry
+            billItems.forEach(item => {
+                const sale = {
+                    id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+                    date: today,
+                    medicineId: item.medicineId,
+                    medicineName: item.medicineName,
+                    quantity: item.quantity,
+                    pricePerUnit: item.price,
+                    totalAmount: item.total,
+                    customerName: customerName
+                };
+                sales.push(sale);
+
+                // Update inventory
+                const medicine = medicines.find(m => m.id === item.medicineId);
+                if (medicine) {
+                    medicine.quantity = parseInt(medicine.quantity) - item.quantity;
+                }
+            });
+
+            localStorage.setItem('dailySales', JSON.stringify(sales));
+            localStorage.setItem('medicines', JSON.stringify(medicines));
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
+
+

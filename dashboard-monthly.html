@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monthly Dashboard - Medical Store</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <!-- Sidebar Navigation -->
+    <nav class="sidebar">
+        <div class="sidebar-header">
+            <h2>🏥 Medical Store</h2>
+        </div>
+        <ul class="nav-menu">
+            <li><a href="index.html">🏠 Home</a></li>
+            <li><a href="inventory.html">📦 Inventory</a></li>
+            <li><a href="sales-sheet.html">📊 Daily Sales</a></li>
+            <li><a href="billing.html">🧾 Billing</a></li>
+            <li><a href="dashboard-daily.html">📈 Daily Dashboard</a></li>
+            <li><a href="dashboard-monthly.html" class="active">📅 Monthly Dashboard</a></li>
+        </ul>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <div class="container">
+            <header class="page-header">
+                <h1>Monthly Dashboard</h1>
+                <p>Monthly sales, purchases, and analytics</p>
+            </header>
+
+            <!-- Month Selector -->
+            <div class="card">
+                <label for="month-selector">Select Month:</label>
+                <input type="month" id="month-selector" value="">
+            </div>
+
+            <!-- Statistics Cards -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon">💰</div>
+                    <h3 id="monthly-sales">₹0</h3>
+                    <p>Total Sales This Month</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">🛒</div>
+                    <h3 id="monthly-purchases">₹0</h3>
+                    <p>Total Purchases This Month</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">📊</div>
+                    <h3 id="monthly-profit">₹0</h3>
+                    <p>Monthly Profit</p>
+                </div>
+            </div>
+
+            <!-- Top 5 Medicines -->
+            <div class="card">
+                <h2>Top 5 Selling Medicines This Month</h2>
+                <div id="top-medicines-list" class="top-medicines">
+                    <!-- Will be populated by JavaScript -->
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="charts-grid">
+                <div class="card">
+                    <h2>Monthly Sales Trend</h2>
+                    <canvas id="monthlySalesChart"></canvas>
+                </div>
+                <div class="card">
+                    <h2>Monthly Purchase Trend</h2>
+                    <canvas id="monthlyPurchaseChart"></canvas>
+                </div>
+                <div class="card">
+                    <h2>Top 5 Medicines (Pie Chart)</h2>
+                    <canvas id="topMedicinesChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        let monthlySalesChart, monthlyPurchaseChart, topMedicinesChart;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // Set current month as default
+            const now = new Date();
+            const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            document.getElementById('month-selector').value = currentMonth;
+            
+            document.getElementById('month-selector').addEventListener('change', loadMonthlyDashboard);
+            loadMonthlyDashboard();
+        });
+
+        function loadMonthlyDashboard() {
+            const selectedMonth = document.getElementById('month-selector').value;
+            if (!selectedMonth) return;
+
+            const [year, month] = selectedMonth.split('-');
+            const sales = JSON.parse(localStorage.getItem('dailySales') || '[]');
+            const purchases = JSON.parse(localStorage.getItem('dailyPurchases') || '[]');
+
+            // Filter data for selected month
+            const monthSales = sales.filter(s => {
+                const saleDate = new Date(s.date);
+                return saleDate.getFullYear() == year && saleDate.getMonth() + 1 == month;
+            });
+
+            const monthPurchases = purchases.filter(p => {
+                const purchaseDate = new Date(p.date);
+                return purchaseDate.getFullYear() == year && purchaseDate.getMonth() + 1 == month;
+            });
+
+            // Calculate totals
+            const totalSales = monthSales.reduce((sum, s) => sum + parseFloat(s.totalAmount || 0), 0);
+            const totalPurchases = monthPurchases.reduce((sum, p) => sum + parseFloat(p.totalCost || 0), 0);
+            const monthlyProfit = totalSales - totalPurchases;
+
+            // Update statistics
+            document.getElementById('monthly-sales').textContent = '₹' + totalSales.toFixed(2);
+            document.getElementById('monthly-purchases').textContent = '₹' + totalPurchases.toFixed(2);
+            document.getElementById('monthly-profit').textContent = '₹' + monthlyProfit.toFixed(2);
+
+            // Calculate top 5 medicines
+            const medicineSales = {};
+            monthSales.forEach(sale => {
+                if (medicineSales[sale.medicineName]) {
+                    medicineSales[sale.medicineName] += parseInt(sale.quantity || 0);
+                } else {
+                    medicineSales[sale.medicineName] = parseInt(sale.quantity || 0);
+                }
+            });
+
+            const top5 = Object.entries(medicineSales)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+
+            // Display top 5
+            displayTopMedicines(top5);
+
+            // Prepare daily data for line charts
+            const dailySalesData = getDailyData(monthSales, year, month);
+            const dailyPurchaseData = getDailyData(monthPurchases, year, month);
+
+            // Create charts
+            createMonthlySalesChart(dailySalesData);
+            createMonthlyPurchaseChart(dailyPurchaseData);
+            createTopMedicinesChart(top5);
+        }
+
+        function getDailyData(data, year, month) {
+            const daysInMonth = new Date(year, month, 0).getDate();
+            const dailyData = {};
+
+            // Initialize all days with 0
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                dailyData[dateKey] = 0;
+            }
+
+            // Fill in actual data
+            data.forEach(item => {
+                const dateKey = item.date;
+                if (dailyData.hasOwnProperty(dateKey)) {
+                    dailyData[dateKey] += parseFloat(item.totalAmount || item.totalCost || 0);
+                }
+            });
+
+            return dailyData;
+        }
+
+        function displayTopMedicines(top5) {
+            const container = document.getElementById('top-medicines-list');
+            
+            if (top5.length === 0) {
+                container.innerHTML = '<p class="empty-message">No sales data for this month.</p>';
+                return;
+            }
+
+            container.innerHTML = top5.map(([name, quantity], index) => `
+                <div class="top-medicine-item">
+                    <span class="rank">#${index + 1}</span>
+                    <span class="medicine-name">${escapeHtml(name)}</span>
+                    <span class="quantity">${quantity} units</span>
+                </div>
+            `).join('');
+        }
+
+        function createMonthlySalesChart(dailyData) {
+            const ctx = document.getElementById('monthlySalesChart').getContext('2d');
+            
+            if (monthlySalesChart) {
+                monthlySalesChart.destroy();
+            }
+
+            const labels = Object.keys(dailyData).map(date => {
+                const d = new Date(date);
+                return d.getDate();
+            });
+            const data = Object.values(dailyData);
+
+            monthlySalesChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Daily Sales (₹)',
+                        data: data,
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        backgroundColor: 'rgba(54, 162, 235, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        function createMonthlyPurchaseChart(dailyData) {
+            const ctx = document.getElementById('monthlyPurchaseChart').getContext('2d');
+            
+            if (monthlyPurchaseChart) {
+                monthlyPurchaseChart.destroy();
+            }
+
+            const labels = Object.keys(dailyData).map(date => {
+                const d = new Date(date);
+                return d.getDate();
+            });
+            const data = Object.values(dailyData);
+
+            monthlyPurchaseChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Daily Purchases (₹)',
+                        data: data,
+                        borderColor: 'rgba(255, 99, 132, 1)',
+                        backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        function createTopMedicinesChart(top5) {
+            const ctx = document.getElementById('topMedicinesChart').getContext('2d');
+            
+            if (topMedicinesChart) {
+                topMedicinesChart.destroy();
+            }
+
+            if (top5.length === 0) {
+                ctx.font = '16px Arial';
+                ctx.fillStyle = '#666';
+                ctx.textAlign = 'center';
+                ctx.fillText('No data available', ctx.canvas.width / 2, ctx.canvas.height / 2);
+                return;
+            }
+
+            const labels = top5.map(([name]) => name);
+            const data = top5.map(([, quantity]) => quantity);
+
+            const colors = [
+                'rgba(255, 99, 132, 0.6)',
+                'rgba(54, 162, 235, 0.6)',
+                'rgba(255, 206, 86, 0.6)',
+                'rgba(75, 192, 192, 0.6)',
+                'rgba(153, 102, 255, 0.6)'
+            ];
+
+            topMedicinesChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: colors.slice(0, top5.length),
+                        borderColor: colors.slice(0, top5.length).map(c => c.replace('0.6', '1')),
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true
+                }
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
+
+

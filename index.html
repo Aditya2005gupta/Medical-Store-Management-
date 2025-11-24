@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical Store Management System</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Sidebar Navigation -->
+    <nav class="sidebar">
+        <div class="sidebar-header">
+            <h2>🏥 Medical Store</h2>
+        </div>
+        <ul class="nav-menu">
+            <li><a href="index.html" class="active">🏠 Home</a></li>
+            <li><a href="inventory.html">📦 Inventory</a></li>
+            <li><a href="sales-sheet.html">📊 Daily Sales</a></li>
+            <li><a href="billing.html">🧾 Billing</a></li>
+            <li><a href="dashboard-daily.html">📈 Daily Dashboard</a></li>
+            <li><a href="dashboard-monthly.html">📅 Monthly Dashboard</a></li>
+        </ul>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <div class="container">
+            <header class="page-header">
+                <h1>Medical Store Management System</h1>
+                <p>Complete solution for managing your medical store</p>
+            </header>
+
+            <div class="welcome-section">
+                <div class="welcome-card">
+                    <h2>Welcome to Your Medical Store</h2>
+                    <p>Manage your inventory, track sales, generate invoices, and analyze your business performance all in one place.</p>
+                </div>
+            </div>
+
+            <div class="features-grid">
+                <div class="feature-card">
+                    <div class="feature-icon">📦</div>
+                    <h3>Inventory Management</h3>
+                    <p>Add, edit, and manage your medicine inventory with expiry alerts and low stock warnings.</p>
+                    <a href="inventory.html" class="btn-primary">Go to Inventory</a>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">📊</div>
+                    <h3>Daily Sales Sheet</h3>
+                    <p>Record and track all your daily sales with automatic inventory updates.</p>
+                    <a href="sales-sheet.html" class="btn-primary">Go to Sales</a>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">🧾</div>
+                    <h3>Billing & Invoices</h3>
+                    <p>Generate professional invoices and bills for your customers instantly.</p>
+                    <a href="billing.html" class="btn-primary">Go to Billing</a>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">📈</div>
+                    <h3>Daily Dashboard</h3>
+                    <p>View today's sales, revenue, and profit with interactive charts.</p>
+                    <a href="dashboard-daily.html" class="btn-primary">View Dashboard</a>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">📅</div>
+                    <h3>Monthly Analytics</h3>
+                    <p>Analyze monthly performance, top-selling medicines, and trends.</p>
+                    <a href="dashboard-monthly.html" class="btn-primary">View Analytics</a>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon">💾</div>
+                    <h3>Data Storage</h3>
+                    <p>All your data is stored locally in your browser. No server required!</p>
+                </div>
+            </div>
+
+            <div class="quick-stats">
+                <h2>Quick Statistics</h2>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <h3 id="total-medicines">0</h3>
+                        <p>Total Medicines</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3 id="low-stock-count">0</h3>
+                        <p>Low Stock Items</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3 id="expiring-soon">0</h3>
+                        <p>Expiring Soon</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3 id="today-sales">₹0</h3>
+                        <p>Today's Revenue</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        // Load quick stats on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            updateQuickStats();
+        });
+
+        function updateQuickStats() {
+            // Get medicines from localStorage
+            const medicines = JSON.parse(localStorage.getItem('medicines') || '[]');
+            const totalMedicines = medicines.length;
+            
+            // Count low stock items (quantity < 10)
+            const lowStockCount = medicines.filter(m => parseInt(m.quantity) < 10).length;
+            
+            // Count expiring soon (within 60 days)
+            const today = new Date();
+            const expiringSoon = medicines.filter(m => {
+                const expiryDate = new Date(m.expiryDate);
+                const daysUntilExpiry = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24));
+                return daysUntilExpiry <= 60 && daysUntilExpiry >= 0;
+            }).length;
+            
+            // Calculate today's revenue
+            const sales = JSON.parse(localStorage.getItem('dailySales') || '[]');
+            const today = new Date().toISOString().split('T')[0];
+            const todaySales = sales.filter(s => s.date === today);
+            const todayRevenue = todaySales.reduce((sum, sale) => sum + parseFloat(sale.totalAmount || 0), 0);
+            
+            // Update DOM
+            document.getElementById('total-medicines').textContent = totalMedicines;
+            document.getElementById('low-stock-count').textContent = lowStockCount;
+            document.getElementById('expiring-soon').textContent = expiringSoon;
+            document.getElementById('today-sales').textContent = '₹' + todayRevenue.toFixed(2);
+        }
+    </script>
+</body>
+</html>
+
+

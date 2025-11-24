@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Dashboard - Medical Store</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <!-- Sidebar Navigation -->
+    <nav class="sidebar">
+        <div class="sidebar-header">
+            <h2>🏥 Medical Store</h2>
+        </div>
+        <ul class="nav-menu">
+            <li><a href="index.html">🏠 Home</a></li>
+            <li><a href="inventory.html">📦 Inventory</a></li>
+            <li><a href="sales-sheet.html">📊 Daily Sales</a></li>
+            <li><a href="billing.html">🧾 Billing</a></li>
+            <li><a href="dashboard-daily.html" class="active">📈 Daily Dashboard</a></li>
+            <li><a href="dashboard-monthly.html">📅 Monthly Dashboard</a></li>
+        </ul>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <div class="container">
+            <header class="page-header">
+                <h1>Daily Dashboard</h1>
+                <p>Today's sales, revenue, and profit overview</p>
+            </header>
+
+            <!-- Statistics Cards -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon">💊</div>
+                    <h3 id="total-medicines-sold">0</h3>
+                    <p>Medicines Sold Today</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">💰</div>
+                    <h3 id="total-revenue">₹0</h3>
+                    <p>Total Revenue Today</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">🛒</div>
+                    <h3 id="total-purchases">0</h3>
+                    <p>Medicines Purchased Today</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">📊</div>
+                    <h3 id="today-profit">₹0</h3>
+                    <p>Today's Profit</p>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="charts-grid">
+                <div class="card">
+                    <h2>Daily Sales Chart</h2>
+                    <canvas id="salesChart"></canvas>
+                </div>
+                <div class="card">
+                    <h2>Daily Purchase Chart</h2>
+                    <canvas id="purchaseChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        let salesChart, purchaseChart;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadDailyDashboard();
+        });
+
+        function loadDailyDashboard() {
+            const today = new Date().toISOString().split('T')[0];
+            const sales = JSON.parse(localStorage.getItem('dailySales') || '[]');
+            const purchases = JSON.parse(localStorage.getItem('dailyPurchases') || '[]');
+
+            // Filter today's data
+            const todaySales = sales.filter(s => s.date === today);
+            const todayPurchases = purchases.filter(p => p.date === today);
+
+            // Calculate statistics
+            const totalMedicinesSold = todaySales.reduce((sum, sale) => sum + parseInt(sale.quantity || 0), 0);
+            const totalRevenue = todaySales.reduce((sum, sale) => sum + parseFloat(sale.totalAmount || 0), 0);
+            const totalMedicinesPurchased = todayPurchases.reduce((sum, p) => sum + parseInt(p.quantity || 0), 0);
+            const totalPurchaseCost = todayPurchases.reduce((sum, p) => sum + parseFloat(p.totalCost || 0), 0);
+            const todayProfit = totalRevenue - totalPurchaseCost;
+
+            // Update statistics
+            document.getElementById('total-medicines-sold').textContent = totalMedicinesSold;
+            document.getElementById('total-revenue').textContent = '₹' + totalRevenue.toFixed(2);
+            document.getElementById('total-purchases').textContent = totalMedicinesPurchased;
+            document.getElementById('today-profit').textContent = '₹' + todayProfit.toFixed(2);
+
+            // Prepare chart data
+            const salesByMedicine = {};
+            todaySales.forEach(sale => {
+                if (salesByMedicine[sale.medicineName]) {
+                    salesByMedicine[sale.medicineName] += parseInt(sale.quantity);
+                } else {
+                    salesByMedicine[sale.medicineName] = parseInt(sale.quantity);
+                }
+            });
+
+            const purchaseByMedicine = {};
+            todayPurchases.forEach(purchase => {
+                if (purchaseByMedicine[purchase.medicineName]) {
+                    purchaseByMedicine[purchase.medicineName] += parseInt(purchase.quantity);
+                } else {
+                    purchaseByMedicine[purchase.medicineName] = parseInt(purchase.quantity);
+                }
+            });
+
+            // Create charts
+            createSalesChart(salesByMedicine);
+            createPurchaseChart(purchaseByMedicine);
+        }
+
+        function createSalesChart(salesData) {
+            const ctx = document.getElementById('salesChart').getContext('2d');
+            
+            if (salesChart) {
+                salesChart.destroy();
+            }
+
+            const labels = Object.keys(salesData);
+            const data = Object.values(salesData);
+
+            if (labels.length === 0) {
+                ctx.font = '16px Arial';
+                ctx.fillStyle = '#666';
+                ctx.textAlign = 'center';
+                ctx.fillText('No sales data for today', ctx.canvas.width / 2, ctx.canvas.height / 2);
+                return;
+            }
+
+            salesChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Quantity Sold',
+                        data: data,
+                        backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+
+        function createPurchaseChart(purchaseData) {
+            const ctx = document.getElementById('purchaseChart').getContext('2d');
+            
+            if (purchaseChart) {
+                purchaseChart.destroy();
+            }
+
+            const labels = Object.keys(purchaseData);
+            const data = Object.values(purchaseData);
+
+            if (labels.length === 0) {
+                ctx.font = '16px Arial';
+                ctx.fillStyle = '#666';
+                ctx.textAlign = 'center';
+                ctx.fillText('No purchase data for today', ctx.canvas.width / 2, ctx.canvas.height / 2);
+                return;
+            }
+
+            purchaseChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Quantity Purchased',
+                        data: data,
+                        backgroundColor: 'rgba(255, 99, 132, 0.6)',
+                        borderColor: 'rgba(255, 99, 132, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+
+
